@@ -1,3 +1,4 @@
+use crate::complete::context::StatementForCompletion;
 use crate::lex::Keyword;
 use crate::lex::Token;
 use crate::lex::TokenKind;
@@ -26,6 +27,12 @@ pub enum ClauseKind {
     Limit,
     /// SELECT * FROM users JOIN posts USING (^)
     Using,
+}
+
+impl<'a> From<&StatementForCompletion<'a>> for ClauseKind {
+    fn from(ctx: &StatementForCompletion<'a>) -> Self {
+        detect_clause_kind(&ctx.tokens, ctx.cursor)
+    }
 }
 
 pub fn detect_clause_kind<'txt>(tokens: &[Token<'txt>], position: usize) -> ClauseKind {

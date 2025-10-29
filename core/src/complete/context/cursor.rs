@@ -1,3 +1,7 @@
+use crate::ast;
+use crate::complete::context::NamePath;
+use crate::complete::context::StatementForCompletion;
+use crate::complete::context::to_name_path;
 use crate::lex::Keyword;
 use crate::lex::OpTag;
 use crate::lex::Token;
@@ -20,6 +24,19 @@ pub struct Cursor<'txt> {
     pub current_keyword: Option<Keyword>,
     /// For qualified names (e.g., table.column), the qualifier before the dot
     pub qualifier: Option<Vec<&'txt str>>,
+    /// The position of the cursor.
+    pub cursor: Option<CursorPosition<'txt>>,
+}
+
+impl<'a> From<&StatementForCompletion<'a>> for Cursor<'a> {
+    fn from(ctx: &StatementForCompletion<'a>) -> Self {
+        detect_cursor(
+            ctx.text,
+            &ctx.tokens,
+            ctx.cursor,
+            ast::Node::Statement(&ctx.stmt),
+        )
+    }
 }
 
 impl<'txt> Cursor<'txt> {
@@ -52,8 +69,21 @@ pub enum Location {
     Space(Box<Location>),
 }
 
-pub fn detect_cursor<'txt>(
-    text: &'txt str, tokens: &[Token<'txt>], position: usize,
+impl Location {
+    pub fn after(&self, loc: Location) -> bool {
+        if let Location::Space(inner) = self
+            && **inner == loc
+        {
+            return true;
+        } else if *self == loc {
+            return true;
+        }
+        return false;
+    }
+}
+
+pub fn detect_cursor<'txt, 'ast>(
+    text: &'txt str, tokens: &[Token<'txt>], position: usize, ast: ast::Node<'ast>,
 ) -> Cursor<'txt> {
     if tokens.len() <= 1 {
         return Cursor {
@@ -64,6 +94,7 @@ pub fn detect_cursor<'txt>(
             preceding: vec![],
             current_keyword: None,
             qualifier: None,
+            cursor: None,
         };
     }
 
@@ -93,6 +124,7 @@ pub fn detect_cursor<'txt>(
             preceding: vec![],
             current_keyword: None,
             qualifier: None,
+            cursor: None,
         };
     };
 
@@ -108,6 +140,8 @@ pub fn detect_cursor<'txt>(
         TokenKind::Number | TokenKind::Float | TokenKind::Str => maybe_spaced(Location::Literal),
         _ => Location::Start,
     };
+
+    let cursor = detect_cursor_position(text, ast, position, &location);
 
     let (fragment, replace) = if !after_space {
         match token.kind {
@@ -166,14 +200,81 @@ pub fn detect_cursor<'txt>(
         preceding,
         current_keyword,
         qualifier,
+        cursor,
     }
+}
+
+fn detect_cursor_position<'txt, 'ast>(
+    text: &'txt str, node: ast::Node<'ast>, position: usize, location: &Location,
+) -> Option<CursorPosition<'txt>> {
+    node.find_map_rev(|node| match node {
+        ast::Node::FunctionCallExpr(n) => {
+            if !n.args.span.contains_inclusive(position) {
+                return None;
+            }
+            let mut index = 0;
+            for (i, arg) in n.args.items.iter().enumerate() {
+                if arg.span.contains(position) {
+                    index = i;
+                }
+                if position > arg.span.end && location.after(Location::Comma) {
+                    index = i + 1;
+                }
+            }
+            Some(CursorPosition::FunctionParam {
+                name: to_name_path(text, &n.name),
+                position: index,
+            })
+        }
+        // ast::Node::Projection(n) => {},
+        // ast::Node::Select(n) => {
+        //     if !node.span().contains_inclusive(position) {
+        //         return None;
+        //     }
+
+        //     if matches!(location, Location::Dot) {
+        //         return Some(CursorPosition::Qualifier);
+        //     }
+
+        //     if let Location::Space(inner) = location
+        //         && matches!(
+        //             **inner,
+        //             Location::Keyword(Keyword::Select) | Location::Comma
+        //         )
+        //     {
+        //         return Some(CursorPosition::ExprPrefix);
+        //     }
+
+        //     let mut index = 0;
+        //     for (i, p) in n.projection.items.iter().enumerate() {
+        //         if p.span.contains(position) {
+        //             index = i;
+        //         }
+        //         if position > p.span.end && location.after(Location::Comma) {
+        //             index = i + 1;
+        //         }
+        //     }
+        //     println!("{:?}", index);
+        //     println!("{:?}", location);
+        //     None
+        // }
+        _ => None,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CursorPosition<'a> {
+    FunctionParam { name: NamePath<'a>, position: usize },
+    ExprPrefix,
+    Qualifier,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::parse::Parser;
     use crate::test_util::ansi_tokens;
-    use crate::test_util::get_caret_cursor;
+    use crate::test_util::get_leaky_static_caret_cursor;
 
     #[test]
     fn start() {
@@ -239,9 +340,10 @@ mod tests {
     }
 
     fn ansi_detect_cursor(sql: &str) -> Cursor<'static> {
-        let (text, pos) = get_caret_cursor(sql);
-        let text_static: &'static str = Box::leak(text.to_string().into_boxed_str());
-        let tokens = ansi_tokens(text_static);
-        detect_cursor(text_static, &tokens, pos)
+        let (text, pos) = get_leaky_static_caret_cursor(sql);
+        let tokens = ansi_tokens(text);
+        let stmt = Parser::new(&tokens).parse_statement().unwrap();
+        let cursor = detect_cursor(text, &tokens, pos, ast::Node::Statement(&stmt));
+        cursor
     }
 }

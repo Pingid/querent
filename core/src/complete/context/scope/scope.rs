@@ -1,8 +1,11 @@
 use super::relations::*;
+use crate::dialect::DialectSpec;
+use crate::dialect::SpecFunction;
 use crate::schema;
 
 #[derive(Debug, Clone)]
 pub struct Scope<'a> {
+    spec: &'a DialectSpec,
     schema: &'a schema::Cache,
     relations: Relations<'a>,
     projected: Option<Vec<ResolvedColumn<'a>>>,
@@ -11,8 +14,9 @@ pub struct Scope<'a> {
 }
 
 impl<'a> Scope<'a> {
-    pub fn new(scope: Relations<'a>, schema: &'a schema::Cache) -> Self {
+    pub fn new(spec: &'a DialectSpec, scope: Relations<'a>, schema: &'a schema::Cache) -> Self {
         Self {
+            spec,
             relations: scope,
             schema,
             projected: None,
@@ -51,6 +55,10 @@ impl<'a> Scope<'a> {
     pub fn available_columns(&mut self) -> &Vec<ResolvedColumn<'a>> {
         self.available
             .get_or_insert_with(|| resolve_available_columns(&self.relations, self.schema))
+    }
+
+    pub fn functions(&self) -> impl Iterator<Item = AvailableFunction<'a>> {
+        get_available_functions(&self.spec, self.schema)
     }
 }
 
@@ -92,6 +100,40 @@ impl<'a> ResolvedColumnSource<'a> {
             ResolvedColumnSource::Literal { .. } => None,
             ResolvedColumnSource::Unresolved(qualifier) => qualifier.table,
             ResolvedColumnSource::Cte => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum AvailableFunction<'schema> {
+    Spec(&'static SpecFunction),
+    Schema(&'schema schema::Function),
+}
+
+impl<'schema> AvailableFunction<'schema> {
+    pub fn function_type(&self) -> schema::FunctionType {
+        match self {
+            AvailableFunction::Spec(func) => func.function_type,
+            AvailableFunction::Schema(func) => func.function_type,
+        }
+    }
+    pub fn function_name(&self) -> String {
+        match self {
+            AvailableFunction::Spec(func) => func.function_name.to_string(),
+            AvailableFunction::Schema(func) => func.function_name.to_string(),
+        }
+    }
+    pub fn parameter_types(&self) -> Vec<schema::DataType> {
+        match self {
+            AvailableFunction::Spec(func) => func.parameter_types.to_vec(),
+            AvailableFunction::Schema(func) => func.parameter_types.to_vec(),
+        }
+    }
+
+    pub fn description(&self) -> Option<String> {
+        match self {
+            AvailableFunction::Spec(func) => Some(func.description.to_string()),
+            AvailableFunction::Schema(func) => func.description.clone(),
         }
     }
 }
@@ -275,6 +317,20 @@ fn get_resolved_columns_for_bound_column<'a>(
         }
     };
     cols
+}
+
+fn get_available_functions<'a>(
+    spec: &DialectSpec, schema: &'a schema::Cache,
+) -> impl Iterator<Item = AvailableFunction<'a>> {
+    spec.functions
+        .values()
+        .map(|func| AvailableFunction::Spec(func))
+        .chain(
+            schema
+                .get_functions()
+                .iter()
+                .map(|func| AvailableFunction::Schema(func)),
+        )
 }
 
 fn find_columns_in_schema<'a>(

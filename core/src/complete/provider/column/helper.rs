@@ -1,7 +1,7 @@
-use crate::complete::context::Context;
-use crate::complete::context::Qualifier;
-use crate::complete::context::ResolvedColumn;
-use crate::complete::context::ResolvedColumnSource;
+use crate::complete::ctx::NamePath;
+use crate::complete::provider::CompletionProviderParam;
+use crate::complete::resolved::ResolvedColumn;
+use crate::complete::resolved::ResolvedColumnSource;
 use crate::schema;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -9,7 +9,7 @@ pub struct AvailableColumn<'a> {
     name: String,
     score: i8,
     source_alias: Option<&'a str>,
-    qualifier: Qualifier<'a>,
+    qualifier: NamePath<'a>,
     source: AvailableColumnSource<'a>,
 }
 
@@ -62,7 +62,7 @@ impl<'a> From<&'a schema::Column> for AvailableColumn<'a> {
             score: 0,
             name: col.column_name.clone(),
             source_alias: None,
-            qualifier: Qualifier::default(),
+            qualifier: NamePath::default(),
             source: AvailableColumnSource::Schema(col),
         }
     }
@@ -82,14 +82,21 @@ impl<'a> AvailableColumn<'a> {
     }
 
     pub fn schema_name(&self) -> Option<&'a str> {
-        self.qualifier.schema
+        self.qualifier.third_last()
+    }
+
+    pub fn data_type(&self) -> Option<schema::DataType> {
+        match &self.source {
+            AvailableColumnSource::Schema(c) => Some(c.data_type.clone()),
+            AvailableColumnSource::Unresolved { ty } => ty.clone(),
+        }
     }
 
     /// Alias or else qualifier or else schema table name
     pub fn source_name(&self) -> Option<String> {
         self.source_alias
             .map(|x| x.to_string())
-            .or_else(|| self.qualifier.table.map(|x| x.to_string()))
+            .or_else(|| self.qualifier.second_last().map(|x| x.to_string()))
             .or_else(|| match &self.source {
                 AvailableColumnSource::Schema(c) => c.table_name.clone(),
                 AvailableColumnSource::Unresolved { .. } => None,
@@ -97,25 +104,26 @@ impl<'a> AvailableColumn<'a> {
     }
 
     /// Check if the column qualifier matches the other qualifier
-    pub fn matches_qualifier(&self, qualifier: &Option<Vec<&'a str>>) -> bool {
-        let Some(qualifier) = qualifier else {
-            return true;
-        };
-        match qualifier.len() {
-            0 => true,
-            1 => Some(qualifier[0].to_string()) == self.source_name(),
-            _ => {
-                Some(qualifier[0].to_string()) == self.source_name()
-                    && Some(qualifier[1]) == self.schema_name()
-            }
-        }
+    pub fn matches_qualifier(&self, qualifier: &NamePath<'a>) -> bool {
+        true
+        // let Some(qualifier) = qualifier else {
+        //     return true;
+        // };
+        // match qualifier.len() {
+        //     0 => true,
+        //     1 => Some(qualifier[0].to_string()) == self.source_name(),
+        //     _ => {
+        //         Some(qualifier[0].to_string()) == self.source_name()
+        //             && Some(qualifier[1]) == self.schema_name()
+        //     }
+        // }
     }
 
     /// Get the completion detail for the column
     pub fn detail(&self) -> String {
         match &self.source {
             AvailableColumnSource::Schema(c) => {
-                detail(&Qualifier::from(*c), &c.column_name, &Some(c.data_type))
+                detail(&NamePath::from(*c), &c.column_name, &Some(c.data_type))
             }
             AvailableColumnSource::Unresolved { ty } => detail(&self.qualifier, &self.name, &ty),
         }
@@ -123,7 +131,7 @@ impl<'a> AvailableColumn<'a> {
 }
 
 /// Get formatted detail for the column
-fn detail(qualifier: &Qualifier, name: &str, ty: &Option<schema::DataType>) -> String {
+fn detail<'a>(qualifier: &'a NamePath<'a>, name: &str, ty: &Option<schema::DataType>) -> String {
     let q = qualifier.to_string();
     let q = match q.is_empty() {
         false => format!("{}.{}", q, name),
@@ -135,28 +143,28 @@ fn detail(qualifier: &Qualifier, name: &str, ty: &Option<schema::DataType>) -> S
     }
 }
 
-pub fn get_scope_available_columns<'a>(ctx: &mut Context<'a>) -> Vec<AvailableColumn<'a>> {
-    let mut cols = Vec::new();
+impl<'a> CompletionProviderParam<'a> {
+    pub fn get_scope_available_columns(&mut self) -> Vec<AvailableColumn<'a>> {
+        let mut cols = Vec::new();
+        let available = self.resolved.available_columns().clone();
 
-    // Find all exposed columns from CTE's, FROM tables/subqueries, etc.
-    let available = ctx.scope.available_columns().clone();
+        // If no columns are available, add all columns from the schema.
+        if available.is_empty() {
+            for col in self.schema.get_columns().iter() {
+                cols.push(AvailableColumn::from(col));
+            }
+        }
 
-    // If no columns are available, add all columns from the schema.
-    if available.is_empty() {
-        for col in ctx.schema.get_columns().iter() {
+        // Add all available columns to the list.
+        for col in available {
             cols.push(AvailableColumn::from(col));
         }
+
+        // Filter out columns that don't match the qualifier.
+        cols.retain(|col| col.matches_qualifier(&self.ctx.cursor.fragment));
+
+        cols
     }
-
-    // Add all available columns to the list.
-    for col in available {
-        cols.push(AvailableColumn::from(col));
-    }
-
-    // Filter out columns that don't match the qualifier.
-    cols.retain(|col| col.matches_qualifier(&ctx.cursor.qualifier));
-
-    cols
 }
 
 pub fn get_qualified_name(col: &AvailableColumn) -> Option<String> {
@@ -164,4 +172,17 @@ pub fn get_qualified_name(col: &AvailableColumn) -> Option<String> {
         return None;
     };
     Some(format!("{}.{}", table_name, col.name()))
+}
+
+impl<'a> From<&'a schema::Column> for NamePath<'a> {
+    fn from(col: &'a schema::Column) -> Self {
+        match (&col.schema_name, &col.table_name) {
+            (Some(schema_name), Some(table_name)) => {
+                NamePath(vec![schema_name.as_str(), table_name.as_str()])
+            }
+            (Some(schema_name), None) => NamePath(vec![schema_name.as_str()]),
+            (None, Some(table_name)) => NamePath(vec![table_name.as_str()]),
+            (None, None) => NamePath(vec![]),
+        }
+    }
 }

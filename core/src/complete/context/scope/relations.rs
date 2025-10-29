@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use crate::ast;
 use crate::schema;
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -14,6 +15,8 @@ pub struct Relations<'a> {
     pub grouped: Vec<BoundColumn<'a>>,
     /// Columns referenced in the ORDER BY clause.
     pub ordered: Vec<BoundColumn<'a>>,
+    /// Function parameters.
+    pub function_parameters: Vec<&'a str>,
 }
 
 /// Accessor methods for [`Relations`].
@@ -125,10 +128,29 @@ pub enum Literal {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct NamePath<'a>(pub Vec<&'a str>);
 
+impl<'a> NamePath<'a> {
+    pub fn to_string(&self) -> String {
+        self.0.join(".")
+    }
+
+    pub fn matches_string(&self, string: &str) -> bool {
+        self.to_string() == string
+    }
+}
+
 impl<'a> From<Vec<&'a str>> for NamePath<'a> {
     fn from(path: Vec<&'a str>) -> Self {
         NamePath(path)
     }
+}
+
+pub fn to_name_path<'a>(text: &'a str, name: &ast::QualifiedName) -> NamePath<'a> {
+    name.parts
+        .items
+        .iter()
+        .map(|part| part.span.as_str(text))
+        .collect::<Vec<_>>()
+        .into()
 }
 
 /// The qualifier used in the source (e.g., "users" in "users.name")

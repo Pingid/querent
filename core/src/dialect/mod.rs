@@ -1,4 +1,3 @@
-use crate::dialect::rule::Next;
 use crate::lex::Keyword;
 use crate::lex::Operator;
 use crate::lex::QuoteStyle;
@@ -133,8 +132,7 @@ impl DialectSpec {
         }
     }
 
-    pub fn resolve_follow_rules(&self, tokens: &[TokenKind]) -> impl Iterator<Item = Next> {
-        tracing::debug!("{:#?}", tokens);
+    pub fn resolve_follow_rules(&self, tokens: &[TokenKind]) -> impl Iterator<Item = rule::Next> {
         rule::find_matches(self.follow_rules, tokens)
     }
 }

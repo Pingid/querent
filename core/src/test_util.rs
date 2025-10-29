@@ -59,9 +59,9 @@ impl SchemaCacheBuilder {
 
 #[derive(Debug)]
 pub struct CompletionTest {
-    input: String,
-    schema: schema::Cache,
-    spec: Option<DialectSpec>,
+    pub input: String,
+    pub schema: schema::Cache,
+    pub spec: Option<DialectSpec>,
 }
 
 impl CompletionTest {
@@ -140,30 +140,12 @@ impl CompletionTest {
 
         self.with_schema(schema)
     }
-
-    pub fn run_with(
-        self, complete: impl Fn(&mut Context<'_>, &mut CompletionBuilder),
-    ) -> CompletionTestResult {
-        let (input, cursor) = get_caret_cursor(&self.input);
-        let spec = self.spec.as_ref();
-        let mut ctx = match spec {
-            Some(spec) => Context::build(spec, &self.schema, &input, cursor),
-            None => Context::build(&ansi::SPEC, &self.schema, &input, cursor),
-        }
-        .unwrap();
-        let mut builder = CompletionBuilder::new();
-        complete(&mut ctx, &mut builder);
-        CompletionTestResult {
-            query: input.to_string(),
-            completions: builder.build(&ctx),
-        }
-    }
 }
 
 #[derive(Debug)]
 pub struct CompletionTestResult {
-    query: String,
-    completions: Completions,
+    pub query: String,
+    pub completions: Completions,
 }
 
 impl CompletionTestResult {
@@ -232,4 +214,18 @@ impl CompletionTestResult {
             );
         }
     }
+}
+
+#[macro_export]
+macro_rules! assert_matches {
+    ($text:expr, $expected:expr, $got:expr, $pattern:pat $(if $guard:expr)? $(,)?) => {{
+        assert_eq!(
+            $expected,
+            matches!($got, $pattern $(if $guard)?),
+            "\nexpected `{}` to match `{}`\n  got: {:?}",
+            $text,
+            stringify!($pattern),
+            $got
+        );
+    }};
 }

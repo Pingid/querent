@@ -1,9 +1,8 @@
 use std::collections::HashSet;
 
-use pat::Pat;
-use pat::Predicate;
-use pat::match_all;
-
+// use pat::Pat;
+// use pat::Predicate;
+// use pat::match_all;
 use crate::lex::Keyword;
 use crate::lex::OpTag;
 use crate::lex::Operator;
@@ -13,7 +12,7 @@ use crate::lex::TokenKind;
 pub struct Rules(pub &'static [Rule]);
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct Rule(pub Con, pub &'static [Next]);
+pub struct Rule(pub (), pub &'static [Next]);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Next {
@@ -32,12 +31,12 @@ pub enum Tok {
     Debug,
 }
 
-impl Predicate for Tok {
-    type Token = TokenKind;
-    fn test(&self, token: &Self::Token) -> bool {
-        test_kind(self, token)
-    }
-}
+// impl Predicate for Tok {
+//     type Token = TokenKind;
+//     fn test(&self, token: &Self::Token) -> bool {
+//         test_kind(self, token)
+//     }
+// }
 
 fn test_kind(tok: &Tok, token: &TokenKind) -> bool {
     match tok {
@@ -58,26 +57,26 @@ fn test_kind(tok: &Tok, token: &TokenKind) -> bool {
 pub type Kw = Keyword;
 pub type Op = OpTag;
 pub type Tk = TokenKind;
-pub type Con = Pat<'static, Tok>;
+// pub type Con = Pat<'static, Tok>;
 
-pub const fn debug() -> Con {
-    Pat::Peek(&Pat::Atom(Tok::Debug))
-}
+// pub const fn debug() -> Con {
+//     Pat::Peek(&Pat::Atom(Tok::Debug))
+// }
 
-pub const fn kw(kw: Keyword) -> Con {
-    Pat::Atom(Tok::Kw(kw))
-}
+// pub const fn kw(kw: Keyword) -> Con {
+//     Pat::Atom(Tok::Kw(kw))
+// }
 
-pub const fn op(op: OpTag) -> Con {
-    Pat::Atom(Tok::Op(op))
-}
-pub const fn any_op() -> Con {
-    Pat::Atom(Tok::AnyOp)
-}
+// pub const fn op(op: OpTag) -> Con {
+//     Pat::Atom(Tok::Op(op))
+// }
+// pub const fn any_op() -> Con {
+//     Pat::Atom(Tok::AnyOp)
+// }
 
-pub const fn tk(kind: TokenKind) -> Con {
-    Pat::Atom(Tok::Kind(kind))
-}
+// pub const fn tk(kind: TokenKind) -> Con {
+//     Pat::Atom(Tok::Kind(kind))
+// }
 
 pub fn find_matches<'a>(
     rules: &'a [Rules], tokens: &'a [TokenKind],
@@ -90,9 +89,11 @@ pub fn find_matches<'a>(
     rules
         .iter()
         .flat_map(|r| r.0)
-        .filter(move |r| match_all::<true, _>(&r.0, t).is_ok())
+        // .filter(move |r| match_all::<true, _>(&r.0, t).is_ok())
+        // .flat_map(|r| r.1.iter().copied())
+        // .filter(move |then| seen.insert(*then))
         .flat_map(|r| r.1.iter().copied())
-        .filter(move |then| seen.insert(*then))
+        .filter(move |_| false)
 }
 
 // impl Pattern<true> for Tok {

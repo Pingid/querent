@@ -1,8 +1,8 @@
-use super::super::context::Context;
 use super::Completion;
 use super::ranker::DefaultRanker;
 use super::ranker::Ranker;
 use crate::complete::completion::Completions;
+use crate::span::Span;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CompletionBuilder {
@@ -34,8 +34,8 @@ impl CompletionBuilder {
         });
     }
 
-    pub fn build(self, ctx: &Context) -> Completions {
-        let ranked = DefaultRanker::default().rank(&ctx.cursor.fragment, self.items);
+    pub fn build(self, fragment: Option<&str>, replace: Span) -> Completions {
+        let ranked = DefaultRanker::default().rank(&fragment.unwrap_or_default(), self.items);
         Completions {
             items: ranked
                 .into_iter()
@@ -45,7 +45,7 @@ impl CompletionBuilder {
                     insert_text: completion.insert_text,
                     filter_text: completion.filter_text,
                     kind: completion.kind,
-                    replace: ctx.cursor.replace,
+                    replace,
                     commit_characters: completion.commit_characters,
                     insert_text_format: completion.insert_text_format,
                     detail: completion.detail,

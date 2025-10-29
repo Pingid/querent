@@ -1,10 +1,15 @@
+use crate::complete::ctx::Ctx;
+use crate::complete::provider::CompletionProviderParam;
+use crate::complete::resolved::ResolvedScope;
 use crate::dialect::DialectSpec;
 use crate::doc::Content;
 use crate::schema;
 
 pub mod completion;
 pub mod context;
+pub mod ctx;
 pub mod provider;
+pub mod resolved;
 
 pub struct Engine {
     pub spec: &'static DialectSpec,
@@ -27,9 +32,17 @@ pub fn complete(
     let text = doc.to_string();
     let cursor = doc.cursor().min(text.len());
     let mut builder = completion::CompletionBuilder::new();
-    let Some(mut ctx) = context::Context::build(spec, schema, &text, cursor) else {
+    // let Some(mut ctx) = context::Context::build(spec, schema, &text, cursor) else {
+    //     return builder.empty();
+    // };
+    let Some(ctx) = Ctx::build(spec, &text, cursor) else {
         return builder.empty();
     };
-    provider::complete(&mut ctx, &mut builder);
-    builder.build(&ctx)
+    provider::complete(&mut CompletionProviderParam {
+        ctx: &ctx,
+        schema,
+        resolved: &mut ResolvedScope::new(spec, schema, &ctx.scope),
+        builder: &mut builder,
+    });
+    builder.build(ctx.cursor.fragment.last(), ctx.cursor.replace)
 }

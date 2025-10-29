@@ -1,11 +1,13 @@
-use crate::complete::completion::CompletionBuilder;
-use crate::complete::context::Context;
+use super::CompletionProviderParam;
+// use crate::complete::completion::CompletionBuilder;
+// use crate::complete::ctx::Ctx;
+// use crate::complete::resolved::ResolvedScope;
 
 mod helper;
 mod select;
-mod where_;
+// mod where_;
 
-pub fn complete(ctx: &mut Context<'_>, builder: &mut CompletionBuilder) {
-    select::complete(ctx, builder);
-    where_::complete(ctx, builder);
+pub fn complete(param: &mut CompletionProviderParam<'_>) {
+    select::complete(param);
+    // where_::complete(ctx, builder);
 }

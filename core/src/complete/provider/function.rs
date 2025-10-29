@@ -2,13 +2,12 @@ use crate::complete::completion::Completion;
 use crate::complete::completion::CompletionBuilder;
 use crate::complete::completion::CompletionKind;
 use crate::complete::completion::InsertTextFormat;
+use crate::complete::context::AvailableFunction;
 use crate::complete::context::ClauseKind;
 use crate::complete::context::Context;
 use crate::complete::context::Location;
-use crate::dialect::SpecFunction;
 use crate::lex::Keyword;
 use crate::lex::TokenKind;
-use crate::schema;
 
 pub fn complete(ctx: &mut Context<'_>, builder: &mut CompletionBuilder) {
     if !should_complete(ctx) {
@@ -16,7 +15,7 @@ pub fn complete(ctx: &mut Context<'_>, builder: &mut CompletionBuilder) {
     }
 
     // Collect all available functions
-    let available = get_available_functions(ctx);
+    let available = ctx.scope.functions();
 
     for func in available {
         let mut completion = Completion::new(
@@ -55,57 +54,7 @@ fn should_complete(ctx: &Context<'_>) -> bool {
     }
 }
 
-fn get_available_functions<'a>(ctx: &'a Context<'_>) -> Vec<AvailableFunction<'a>> {
-    ctx.spec
-        .functions
-        .values()
-        .map(|func| AvailableFunction::Spec(func))
-        .chain(
-            ctx.schema
-                .get_functions()
-                .iter()
-                .map(|func| AvailableFunction::Schema(func)),
-        )
-        .filter(|func| match (func.function_type(), ctx.clause) {
-            (schema::FunctionType::Scalar, ClauseKind::Select) => true,
-            _ => false,
-        })
-        .collect::<Vec<_>>()
-}
-
-#[derive(Debug, Clone, PartialEq)]
-enum AvailableFunction<'schema> {
-    Spec(&'static SpecFunction),
-    Schema(&'schema schema::Function),
-}
-
 impl<'schema> AvailableFunction<'schema> {
-    fn function_type(&self) -> schema::FunctionType {
-        match self {
-            AvailableFunction::Spec(func) => func.function_type,
-            AvailableFunction::Schema(func) => func.function_type,
-        }
-    }
-    fn function_name(&self) -> String {
-        match self {
-            AvailableFunction::Spec(func) => func.function_name.to_string(),
-            AvailableFunction::Schema(func) => func.function_name.to_string(),
-        }
-    }
-    fn parameter_types(&self) -> Vec<schema::DataType> {
-        match self {
-            AvailableFunction::Spec(func) => func.parameter_types.to_vec(),
-            AvailableFunction::Schema(func) => func.parameter_types.to_vec(),
-        }
-    }
-
-    fn description(&self) -> Option<String> {
-        match self {
-            AvailableFunction::Spec(func) => Some(func.description.to_string()),
-            AvailableFunction::Schema(func) => func.description.clone(),
-        }
-    }
-
     fn label(&self) -> String {
         format!(
             "{}({})",
@@ -134,6 +83,7 @@ impl<'schema> AvailableFunction<'schema> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema;
     use crate::test_util::CompletionTest;
     use crate::test_util::CompletionTestResult;
     use crate::test_util::SchemaCacheBuilder;
@@ -144,6 +94,12 @@ mod tests {
         case("SELECT a as^").assert_empty();
         case("SELECT a as b^").assert_empty();
         case("SELECT a as b ^").assert_empty();
+    }
+
+    #[test]
+    fn completes_with_functions() {
+        case("SELECT ^ ").assert_labels_contains(["COUNT(any)"]);
+        case("SELECT a, ^ ").assert_labels_contains(["COUNT(any)"]);
     }
 
     fn case(input: &str) -> CompletionTestResult {

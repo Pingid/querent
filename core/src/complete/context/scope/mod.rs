@@ -22,7 +22,7 @@
 //!    completion.
 
 use crate::ast;
-use crate::schema;
+use crate::complete::context::StatementForCompletion;
 
 mod builder;
 mod relations;
@@ -31,11 +31,13 @@ mod scope;
 pub use relations::*;
 pub use scope::*;
 
-pub fn resolve_scope<'txt, 'a>(
-    text: &'txt str, position: usize, ast: ast::Node<'a>, schema: &'txt schema::Cache,
-) -> Scope<'txt> {
-    Scope::new(
-        builder::RelationsBuilder::new(text, position, ast).build(),
-        schema,
-    )
+impl<'a> From<&StatementForCompletion<'a>> for Scope<'a> {
+    fn from(ctx: &StatementForCompletion<'a>) -> Self {
+        Scope::new(
+            ctx.spec,
+            builder::RelationsBuilder::new(ctx.text, ctx.cursor, ast::Node::Statement(&ctx.stmt))
+                .build(),
+            ctx.schema,
+        )
+    }
 }

@@ -7,12 +7,12 @@ use crate::lex::QuoteStyle;
 mod functions;
 mod keyword;
 mod operator;
-mod rule;
+// mod rule;
 
 pub(crate) use functions::FUNCTIONS;
 use keyword::KEYWORDS;
 use operator::OPERATORS;
-pub(crate) use rule::RULES;
+// pub(crate) use rule::RULES;
 
 /// The global ANSI dialect spec — no runtime alloc, no cloning.
 pub static SPEC: DialectSpec = DialectSpec {
@@ -28,5 +28,6 @@ pub static SPEC: DialectSpec = DialectSpec {
         comments: &[CommentStyle::DoubleDash, CommentStyle::SlashStar],
         quotes: &[QuoteStyle::Double],
     },
-    follow_rules: &[RULES],
+    follow_rules: &[],
+    // follow_rules: &[RULES],
 };

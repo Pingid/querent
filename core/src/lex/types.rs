@@ -1,6 +1,6 @@
 use crate::span::Span;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Token<'a> {
     pub text: &'a str,
     pub kind: TokenKind,

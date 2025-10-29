@@ -28,5 +28,6 @@ pub static SPEC: DialectSpec = DialectSpec {
         comments: &[CommentStyle::DoubleDash, CommentStyle::SlashStar],
         quotes: &[QuoteStyle::Double],
     },
-    follow_rules: &[ansi::RULES],
+    follow_rules: &[],
+    // follow_rules: &[ansi::RULES],
 };
